@@ -93,7 +93,10 @@ if ($data !== null) {
     $fixedReferenceTotal = array_sum(array_column($fixedReference, 'value'));
     $adsMonth = (float) $month['ads'];
     $teamMonth = (float) $month['team'];
-    $prolabore = (float) $fx['prolabore'];
+    $prolaboreRaw = $_GET['prolabore'] ?? null;
+    $prolabore = ($prolaboreRaw !== null && is_numeric($prolaboreRaw))
+        ? max(0.0, min(100000.0, (float) $prolaboreRaw))
+        : (float) $fx['prolabore'];
     $fantasmas = (float) $fx['fantasmas'];
     $fixedMonthTotal = $fixedReferenceTotal + $adsMonth + $teamMonth;
     $totalNeededToCover = $fixedMonthTotal + $prolabore;
@@ -282,7 +285,10 @@ if ($data !== null) {
     backdrop-filter:blur(10px);
   }
   .be-pick label{display:grid;gap:4px;margin:0;font-size:.7rem;font-weight:800;color:#cbd5e1;text-transform:uppercase;letter-spacing:.08em}
-  .be-pick select{min-width:230px;padding:10px 12px;border-radius:12px;font-weight:800;border:1px solid rgba(255,255,255,.25);background:#fff;color:#0f172a}
+  .be-pick select,.be-pick input[type=number]{min-width:150px;padding:10px 12px;border-radius:12px;font-weight:800;border:1px solid rgba(255,255,255,.25);background:#fff;color:#0f172a}
+  .be-pick select{min-width:230px}
+  .be-apply{display:inline-flex;align-items:center;gap:7px;padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.16);color:#fff;font-weight:800;cursor:pointer;transition:background .18s}
+  .be-apply:hover{background:rgba(255,255,255,.26)}
   .be-arrow{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:900;transition:background .18s,transform .18s}
   .be-arrow:hover{background:rgba(255,255,255,.22);color:#fff;transform:translateY(-1px)}
   .be-arrow.disabled{opacity:.3;pointer-events:none}
@@ -430,7 +436,7 @@ if ($data !== null) {
     <p class="sub">Escolha o mês. Abra as linhas abaixo para ver quem pagou, para quem você pagou, quando e quanto.</p>
     <form method="get" class="be-pick">
       <input type="hidden" name="instance_id" value="<?= (int) $instanceId ?>">
-      <a class="be-arrow <?= $prevMonth ? '' : 'disabled' ?>" href="<?= e(base_path('break-even.php?instance_id=' . (int) $instanceId . ($prevMonth ? '&month=' . urlencode($prevMonth) : ''))) ?>" title="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+      <a class="be-arrow <?= $prevMonth ? '' : 'disabled' ?>" href="<?= e(base_path('break-even.php?instance_id=' . (int) $instanceId . ($prevMonth ? '&month=' . urlencode($prevMonth) : '') . '&prolabore=' . urlencode((string) $prolabore))) ?>" title="Mês anterior"><i class="bi bi-chevron-left"></i></a>
       <label for="month">Mês
         <select id="month" name="month" onchange="this.form.submit()">
           <?php foreach ($data['month_order'] as $ym): ?>
@@ -438,8 +444,11 @@ if ($data !== null) {
           <?php endforeach; ?>
         </select>
       </label>
-      <a class="be-arrow <?= $nextMonth ? '' : 'disabled' ?>" href="<?= e(base_path('break-even.php?instance_id=' . (int) $instanceId . ($nextMonth ? '&month=' . urlencode($nextMonth) : ''))) ?>" title="Próximo mês"><i class="bi bi-chevron-right"></i></a>
-      <noscript><button class="btn btn-primary" type="submit">Ver mês</button></noscript>
+      <a class="be-arrow <?= $nextMonth ? '' : 'disabled' ?>" href="<?= e(base_path('break-even.php?instance_id=' . (int) $instanceId . ($nextMonth ? '&month=' . urlencode($nextMonth) : '') . '&prolabore=' . urlencode((string) $prolabore))) ?>" title="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+      <label for="prolabore">Teu pró-labore (R$/mês)
+        <input id="prolabore" name="prolabore" type="number" step="100" min="0" max="100000" value="<?= e(number_format($prolabore, 0, '.', '')) ?>">
+      </label>
+      <button class="be-apply" type="submit"><i class="bi bi-check2"></i> Aplicar</button>
       <span class="be-small">Dados do Plan até <?= e(date('d/m/Y', strtotime($data['data_until']))) ?><?= $isPartial ? ' • mês parcial' : '' ?></span>
     </form>
   </div>
@@ -831,7 +840,7 @@ if ($data !== null) {
               </div>
             </summary>
             <div class="be-sub-body">
-              <p class="be-table-notes">Aqui é a retirada do Daniel. Por enquanto estou usando R$ 8.000/mês como referência.</p>
+              <p class="be-table-notes">Aqui é a retirada do Daniel. Valor simulado agora: <strong><?= e(pbe_money($prolabore, 0)) ?>/mês</strong> — muda no campo lá em cima.</p>
             </div>
           </details>
         </div>
@@ -846,6 +855,12 @@ if ($data !== null) {
         <h2>Quanto de pró-labore a empresa aguentou pagar?</h2>
         <p class="sub">Baseado nos <?= e(number_format($statsAll['n'], 0, ',', '.')) ?> meses fechados do extrato (<?= e($monthLabel($completeKeys[0] ?? '')) ?> a <?= e($monthLabel(end($completeKeys) ?: '')) ?>). É o que sobra depois de tatuador, material, custos fixos e anúncio — ou seja, o que poderia virar teu salário sem a empresa ficar no vermelho.</p>
       </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0 14px;">
+      <span class="be-small"><i class="bi bi-sliders"></i> Simular pró-labore neste mesmo mês:</span>
+      <?php foreach ([8000, 10000, 12000, 14000] as $sim): ?>
+        <a class="be-tag <?= abs($prolabore - $sim) < 0.01 ? 'green' : 'blue' ?>" href="<?= e(base_path('break-even.php?instance_id=' . (int) $instanceId . '&month=' . urlencode($selectedMonth) . '&prolabore=' . $sim)) ?>"><?= e(pbe_money($sim, 0)) ?></a>
+      <?php endforeach; ?>
     </div>
     <div class="be-kpis">
       <div class="be-kpi target">
