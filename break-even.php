@@ -30,17 +30,72 @@ try {
 if ($data !== null) {
     $recent = $data['periods']['recent'];
     $year = $data['periods']['year'];
-    $base = $recent['scenarios'][1];
-    $operational = $recent['scenarios'][0];
-    $conservative = $recent['scenarios'][2];
+    $fx = $data['fixed'];
     $t = $data['ticket'];
     $mat = $data['material'];
     $art = $data['artists'];
-    $fx = $data['fixed'];
     $tot = $data['totals'];
-    $maxRevenue = 0.0;
-    foreach ($data['monthly'] as $m) {
-        $maxRevenue = max($maxRevenue, (float) $m['revenue']);
+
+    $monthNames = [
+        '01' => 'Janeiro', '02' => 'Fevereiro', '03' => 'Março',
+        '04' => 'Abril', '05' => 'Maio', '06' => 'Junho',
+        '07' => 'Julho', '08' => 'Agosto', '09' => 'Setembro',
+        '10' => 'Outubro', '11' => 'Novembro', '12' => 'Dezembro',
+    ];
+    $monthLabel = static function (string $ym) use ($monthNames, $data): string {
+        $label = ($monthNames[substr($ym, 5, 2)] ?? substr($ym, 5, 2)) . '/' . substr($ym, 0, 4);
+        $maxMonth = substr((string) $data['data_until'], 0, 7);
+        if ($ym === $maxMonth) {
+            $day = (int) substr((string) $data['data_until'], 8, 2);
+            $daysInMonth = (int) date('t', strtotime($ym . '-01'));
+            if ($day < $daysInMonth) {
+                $label .= ' (até ' . str_pad((string) $day, 2, '0', STR_PAD_LEFT) . '/' . substr($ym, 5, 2) . ')';
+            }
+        }
+        return $label;
+    };
+
+    // Mês selecionado: padrão é o mês atual; se não houver dado, o último mês com movimento.
+    $currentMonth = date('Y-m');
+    if (!isset($data['monthly'][$currentMonth])) {
+        $keys = array_keys($data['monthly']);
+        $currentMonth = (string) end($keys);
+    }
+    $selectedMonth = (string) ($_GET['month'] ?? $currentMonth);
+    if (!isset($data['monthly'][$selectedMonth])) {
+        $selectedMonth = $currentMonth;
+    }
+    $month = $data['monthly'][$selectedMonth];
+    $ticket = (float) $recent['per_session']['ticket'];
+    $fixedStudio = (float) $fx['total'];
+    $prolabore = (float) $fx['prolabore'];
+    $fantasmas = (float) $fx['fantasmas'];
+    $teamMonth = (float) $month['team'];
+    $monthFixedTotal = round($fixedStudio + $prolabore + $teamMonth, 2);
+    $monthVarRatio = $month['revenue'] > 0 ? $month['variable'] / $month['revenue'] : 0.0;
+    $monthCmRatio = 1 - $monthVarRatio;
+    $monthBeRevenue = $monthCmRatio > 0 ? $monthFixedTotal / $monthCmRatio : null;
+    $monthBeSessions = ($monthBeRevenue !== null && $ticket > 0) ? $monthBeRevenue / $ticket : null;
+    $monthResult = $month['revenue'] - $month['variable'] - $monthFixedTotal;
+    $monthResultGhosts = $monthResult - $fantasmas;
+    $monthAboveBelow = $monthBeRevenue !== null ? $month['revenue'] - $monthBeRevenue : null;
+
+    // Tabela do ano (2026)
+    $yearRows = [];
+    foreach ($data['month_order'] as $ym) {
+        $mm = $data['monthly'][$ym];
+        $fixedRow = $fixedStudio + $prolabore + (float) $mm['team'];
+        $ratio = $mm['revenue'] > 0 ? $mm['variable'] / $mm['revenue'] : 0.0;
+        $cm = 1 - $ratio;
+        $be = $cm > 0 ? $fixedRow / $cm : null;
+        $result = $mm['revenue'] - $mm['variable'] - $fixedRow;
+        $yearRows[$ym] = [
+            'm' => $mm,
+            'fixed' => $fixedRow,
+            'be' => $be,
+            'result' => $result,
+            'above' => $be !== null ? $mm['revenue'] - $be : null,
+        ];
     }
 }
 ?><!doctype html>
@@ -54,49 +109,51 @@ if ($data !== null) {
 <style>
   .be-hero{padding:22px}
   .be-hero .eyebrow{font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:800}
-  .be-hero h1{font-size:clamp(1.45rem,3vw,2.1rem);margin:6px 0 6px}
-  .be-hero .sub{color:var(--muted);max-width:850px}
-  .be-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
-  .be-kpi{padding:15px;border-radius:18px;background:rgba(255,255,255,.78);border:1px solid var(--line)}
-  .be-kpi .label{color:var(--muted);font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
-  .be-kpi .value{font-size:1.45rem;font-weight:900;line-height:1.15;margin-top:6px}
-  .be-kpi .hint{font-size:.82rem;color:var(--muted);margin-top:4px}
+  .be-hero h1{font-size:clamp(1.4rem,3vw,2rem);margin:6px 0 8px}
+  .be-hero p{color:var(--muted);margin:0;max-width:900px}
+  .be-pick{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:18px;padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.75);border:1px solid var(--line)}
+  .be-pick label{display:grid;gap:4px;margin:0;font-size:.78rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .be-pick select{min-width:230px;padding:10px 12px;border-radius:12px;font-weight:700}
   .be-section{margin-top:16px}
-  .be-section h2{font-size:1.15rem;margin:0 0 6px}
-  .be-section .lead{color:var(--muted);margin:0 0 14px}
-  .be-grid-2{display:grid;grid-template-columns:1.05fr .95fr;gap:16px}
-  .be-callout{padding:14px 16px;border-radius:18px;background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.16);color:var(--text)}
-  .be-callout.warn{background:rgba(217,119,6,.08);border-color:rgba(217,119,6,.22)}
+  .be-section h2{font-size:1.2rem;margin:0 0 6px}
+  .be-section h3{font-size:1rem;margin:0 0 8px}
+  .be-lead{color:var(--muted);margin:0 0 14px}
+  .be-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .be-kpi{padding:14px;border-radius:18px;background:rgba(255,255,255,.78);border:1px solid var(--line)}
+  .be-kpi .label{font-size:.76rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .be-kpi .value{font-size:1.38rem;font-weight:900;line-height:1.15;margin-top:5px}
+  .be-kpi .hint{font-size:.82rem;color:var(--muted);margin-top:3px}
+  .be-kpi.good{border-color:rgba(22,163,74,.3);background:rgba(22,163,74,.07)}
+  .be-kpi.bad{border-color:rgba(225,29,72,.3);background:rgba(225,29,72,.07)}
+  .be-callout{padding:14px 16px;border-radius:18px;background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.16);margin-top:14px}
   .be-callout.good{background:rgba(22,163,74,.08);border-color:rgba(22,163,74,.2)}
+  .be-callout.warn{background:rgba(217,119,6,.08);border-color:rgba(217,119,6,.22)}
   .be-callout p:last-child{margin-bottom:0}
-  .formula{background:#0f172a;color:#e2e8f0;border-radius:18px;padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9rem;line-height:1.7;overflow-x:auto}
-  .formula b{color:#67e8f9}
-  .be-calc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-  .be-calc label{font-size:.78rem;color:var(--muted);font-weight:700;margin:0;gap:4px}
-  .be-calc input{padding:10px 12px;border-radius:12px}
-  .be-calc-out{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
-  .be-calc-out .box{padding:12px;border-radius:16px;background:rgba(255,255,255,.75);border:1px solid var(--line)}
-  .be-calc-out .box span{display:block;font-size:.78rem;color:var(--muted);font-weight:700}
-  .be-calc-out .box strong{display:block;font-size:1.25rem;margin-top:3px}
-  .table-wrap{overflow-x:auto}
+  .be-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .be-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .be-box{padding:16px;border-radius:18px;background:rgba(255,255,255,.72);border:1px solid var(--line)}
+  .be-box p{margin:6px 0 0;color:var(--muted);font-size:.9rem}
+  .be-box strong.big{display:block;font-size:1.3rem;color:var(--text);margin:4px 0}
   table.be-table{margin:0}
-  table.be-table th{font-size:.75rem;white-space:nowrap}
-  table.be-table td{font-size:.9rem}
+  table.be-table th{font-size:.73rem;white-space:nowrap}
+  table.be-table td{font-size:.88rem}
   table.be-table td.num,table.be-table th.num{text-align:right;white-space:nowrap}
-  .be-bar{height:8px;border-radius:999px;background:rgba(37,99,235,.12);overflow:hidden;min-width:80px}
-  .be-bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:999px}
-  .be-tag{display:inline-block;padding:3px 8px;border-radius:999px;font-size:.74rem;font-weight:800;background:rgba(37,99,235,.1);color:var(--accent)}
+  .table-wrap{overflow-x:auto}
+  .be-tag{display:inline-block;padding:3px 8px;border-radius:999px;font-size:.73rem;font-weight:800;background:rgba(37,99,235,.1);color:var(--accent)}
   .be-tag.warn{background:rgba(217,119,6,.12);color:#b45309}
   .be-tag.good{background:rgba(22,163,74,.12);color:#15803d}
-  .be-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  .be-two h3{font-size:.98rem;margin:0 0 8px}
-  .be-list{margin:0;padding-left:18px;color:var(--text)}
-  .be-list li{margin:7px 0}
+  .be-tag.bad{background:rgba(225,29,72,.12);color:#be123c}
+  .be-selected{background:rgba(37,99,235,.06);font-weight:700}
+  .be-month-link{font-weight:800}
+  .be-details{padding:16px 20px;border-radius:24px;background:rgba(255,255,255,.72);border:1px solid var(--line);margin-top:16px}
+  .be-details summary{cursor:pointer;font-weight:900}
+  .be-details ul{margin:10px 0 0;padding-left:18px;color:var(--muted);font-size:.88rem}
+  .be-details li{margin:6px 0}
   .be-small{font-size:.84rem;color:var(--muted)}
-  .be-highlight{background:rgba(37,99,235,.045)}
   .be-footer{margin-top:16px;padding:12px 16px;color:var(--muted);font-size:.85rem}
   @media (max-width:900px){
-    .be-kpis,.be-grid-2,.be-two,.be-calc,.be-calc-out{grid-template-columns:1fr}
+    .be-kpis,.be-grid-2,.be-grid-3{grid-template-columns:1fr}
+    .be-pick select{min-width:100%;width:100%}
   }
 </style>
 </head>
@@ -106,391 +163,242 @@ if ($data !== null) {
 
 <?php if ($planError !== null || $data === null): ?>
   <div class="card be-hero">
-    <h1 class="headline">Ponto de equilíbrio do estúdio</h1>
+    <h1 class="headline">Break-even do estúdio</h1>
     <div class="be-callout warn">
       <strong>Não consegui ler a base do Plan Financeiro agora.</strong>
-      <p class="mb-0 be-small">Erro: <?= e($planError ?? 'sem dados') ?>. Confira se o MySQL/plan_financeiro está de pé.</p>
+      <p class="mb-0 be-small">Erro: <?= e($planError ?? 'sem dados') ?>.</p>
     </div>
   </div>
 <?php else: ?>
 
   <div class="card be-hero enter">
     <div class="eyebrow">Break-even • Estúdio Cereja</div>
-    <h1>Ponto de equilíbrio do estúdio</h1>
-    <p class="sub mb-0">
-      Conta feita a partir do extrato do <strong>Plan Financeiro</strong> (importação Pluggy do Santander),
-      com dados até <strong><?= e(date('d/m/Y', strtotime($data['data_until']))) ?></strong>.
-      Para as médias, usei os meses fechados de <strong>jun–nov/2026</strong>; dezembro até o dia 24 aparece na tabela mês a mês, mas não entra na média.
-    </p>
+    <h1>Quanto precisa entrar para pagar tudo e ainda tirar R$ 8 mil?</h1>
+    <p>Escolha o mês aqui embaixo. A conta usa o extrato do Plan Financeiro e já desconta tatuadores, material, custos fixos e o teu pró-labore.</p>
+    <form method="get" class="be-pick">
+      <input type="hidden" name="instance_id" value="<?= (int) $instanceId ?>">
+      <label for="month">Mês que você quer olhar
+        <select id="month" name="month" onchange="this.form.submit()">
+          <?php foreach ($data['month_order'] as $ym): ?>
+            <option value="<?= e($ym) ?>" <?= $ym === $selectedMonth ? 'selected' : '' ?>><?= e($monthLabel($ym)) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <noscript><button class="btn btn-primary" type="submit">Ver mês</button></noscript>
+      <span class="be-small">Dados do extrato até <?= e(date('d/m/Y', strtotime($data['data_until']))) ?>.</span>
+    </form>
+  </div>
+
+  <div class="be-section card enter">
+    <h2><?= e($monthLabel($selectedMonth)) ?></h2>
+    <p class="be-lead">Resumo que importa: entrou <strong><?= e(pbe_money($month['revenue'], 2)) ?></strong>; pagou <strong><?= e(pbe_money($month['variable'], 2)) ?></strong> de tatuador e material; depois dos custos fixos e do teu salário, <strong><?= $monthResult >= 0 ? 'sobrou' : 'faltou' ?> <?= e(pbe_money(abs($monthResult), 2)) ?></strong>.</p>
     <div class="be-kpis">
       <div class="be-kpi">
-        <div class="label">Break-even com pró-labore R$ 8 mil</div>
-        <div class="value"><?= e(pbe_money($base['be_revenue'], 0)) ?>/mês</div>
-        <div class="hint"><?= e(pbe_num($base['be_sessions'], 1)) ?> sessões/mês • ~<?= e(pbe_num($base['be_sessions'] / 4.33, 1)) ?> por semana</div>
+        <div class="label">Entrou no caixa</div>
+        <div class="value"><?= e(pbe_money($month['revenue'], 0)) ?></div>
+        <div class="hint">Pix de clientes <?= e(pbe_money($month['client_pix'], 0)) ?> + cartão <?= e(pbe_money($month['cielo'], 0)) ?></div>
       </div>
       <div class="be-kpi">
-        <div class="label">Receita média (jun–nov)</div>
-        <div class="value"><?= e(pbe_money($recent['avg']['revenue'], 0)) ?>/mês</div>
-        <div class="hint">Pix de clientes + Cielo (cartão líquido)</div>
+        <div class="label">Tatuador + material</div>
+        <div class="value"><?= e(pbe_money($month['variable'], 0)) ?></div>
+        <div class="hint">Tatuadores <?= e(pbe_money($month['artists'], 0)) ?> • material <?= e(pbe_money($month['material'], 0)) ?></div>
       </div>
       <div class="be-kpi">
-        <div class="label">Folga sobre o break-even</div>
-        <div class="value"><?= e(pbe_money($base['margin_vs_avg'], 0)) ?>/mês</div>
-        <div class="hint"><?= e(pbe_num($base['margin_pct'], 1)) ?>% acima do ponto de equilíbrio</div>
+        <div class="label">Fixos + teu salário</div>
+        <div class="value"><?= e(pbe_money($monthFixedTotal, 0)) ?></div>
+        <div class="hint">Fixos <?= e(pbe_money($fixedStudio, 0)) ?> + pró-labore <?= e(pbe_money($prolabore, 0)) ?><?= $teamMonth > 0 ? ' + Deise ' . e(pbe_money($teamMonth, 0)) : '' ?></div>
       </div>
-      <div class="be-kpi">
-        <div class="label">Custo variável por sessão</div>
-        <div class="value"><?= e(pbe_money($recent['per_session']['variable'], 0)) ?></div>
-        <div class="hint"><?= e(pbe_num($recent['var_pct'], 1)) ?>% de um ticket de <?= e(pbe_money($recent['per_session']['ticket'], 0)) ?></div>
+      <div class="be-kpi <?= $monthResult >= 0 ? 'good' : 'bad' ?>">
+        <div class="label">Sobrou depois de tudo</div>
+        <div class="value"><?= $monthResult >= 0 ? '' : '-' ?><?= e(pbe_money(abs($monthResult), 0)) ?></div>
+        <div class="hint">Já descontando teu salário de <?= e(pbe_money($prolabore, 0)) ?></div>
       </div>
     </div>
+
+    <div class="be-callout <?= ($monthAboveBelow ?? 0) >= 0 ? 'good' : 'warn' ?>">
+      <p class="mb-2"><strong>Break-even deste mês: <?= e(pbe_money($monthBeRevenue ?? 0, 0)) ?>.</strong>
+        Em <?= e($monthLabel($selectedMonth)) ?>, com o custo de tatuador/material daquele mês, você precisava faturar isso para pagar tudo e tirar R$ 8 mil.
+        Você faturou <?= e(pbe_money($month['revenue'], 0)) ?> — ficou <strong><?= e(pbe_money(abs($monthAboveBelow ?? 0), 0)) ?> <?= ($monthAboveBelow ?? 0) >= 0 ? 'acima' : 'abaixo' ?></strong> do break-even.</p>
+      <p class="mb-0 be-small">Em tatuagens: o break-even daria cerca de <strong><?= e(pbe_num($monthBeSessions ?? 0, 1)) ?> tatuagens/mês</strong> (usando o ticket médio de <?= e(pbe_money($ticket, 0)) ?>). Neste mês entraram <?= e(number_format($month['dep50_n'], 0, ',', '.')) ?> sinais de R$ 50. Se entrar os R$ 2 mil de “fantasmas”, o resultado depois de tudo fica <?= $monthResultGhosts >= 0 ? 'positivo em ' . e(pbe_money($monthResultGhosts, 0)) : 'negativo em ' . e(pbe_money(abs($monthResultGhosts), 0)) ?>.</p>
+    </div>
+
+    <details class="be-details" style="margin-top:14px;">
+      <summary>Ver de onde saíram os números deste mês</summary>
+      <ul>
+        <li>Entrou no caixa: <?= e(pbe_money($month['revenue'], 2)) ?> (Pix de clientes <?= e(pbe_money($month['client_pix'], 2)) ?> + cartão Cielo líquido <?= e(pbe_money($month['cielo'], 2)) ?>).</li>
+        <li>Tatuadores: <?= e(pbe_money($month['artists'], 2)) ?> • material: <?= e(pbe_money($month['material'], 2)) ?> • total <?= e(pbe_money($month['variable'], 2)) ?>.</li>
+        <li>Custos fixos: <?= e(pbe_money($fixedStudio, 2)) ?>/mês • pró-labore: <?= e(pbe_money($prolabore, 2)) ?> • outros (Deise): <?= e(pbe_money($teamMonth, 2)) ?>.</li>
+        <li>Custo de tatuador + material em % da receita: <?= e(pbe_num($monthVarRatio * 100, 1)) ?>%. É esse percentual que eu uso para achar o break-even do mês: fixos + salário dividido pelo que sobra de cada R$ 1,00.</li>
+        <?php if ($selectedMonth === substr((string) $data['data_until'], 0, 7)): ?>
+          <li><strong>Mês parcial:</strong> os dados vão até <?= e(date('d/m/Y', strtotime($data['data_until']))) ?>; os custos fixos considerados são do mês inteiro.</li>
+        <?php endif; ?>
+      </ul>
+    </details>
   </div>
 
   <div class="be-section card enter">
-    <h2>Leitura rápida</h2>
-    <div class="be-grid-2">
-      <div class="be-callout good">
-        <p class="mb-2"><strong>A conta que importa:</strong> com o custo fixo do estúdio + R$ 8 mil de pró-labore, o estúdio precisa faturar cerca de <strong><?= e(pbe_money($base['be_revenue'], 0)) ?>/mês</strong> (~<strong><?= e(pbe_num($base['be_sessions'], 0)) ?> sessões</strong>) só para empatar.</p>
-        <p class="mb-0">A média de jun–nov foi <strong><?= e(pbe_money($recent['avg']['revenue'], 0)) ?>/mês</strong>. Ou seja, sobra aproximadamente <strong><?= e(pbe_money($base['margin_vs_avg'], 0)) ?>/mês</strong> acima do break-even. Se entrar os R$ 2 mil “fantasmas”, o break-even sobe para <strong><?= e(pbe_money($conservative['be_revenue'], 0)) ?>/mês</strong> (~<?= e(pbe_num($conservative['be_sessions'], 0)) ?> sessões).</p>
-      </div>
-      <div class="be-callout">
-        <p class="mb-2"><strong>O custo de uma tatuagem não é 50% do preço.</strong> Na média dos últimos 6 meses fechados, o custo variável por sessão é <strong><?= e(pbe_money($recent['per_session']['variable'], 2)) ?></strong>:</p>
-        <ul class="be-list mb-2">
-          <li>Repasse a tatuadores: <strong><?= e(pbe_money($recent['per_session']['artist'], 2)) ?></strong> por sessão</li>
-          <li>Material: <strong><?= e(pbe_money($recent['per_session']['material'], 2)) ?></strong> por sessão</li>
-          <li>Margem de contribuição: <strong><?= e(pbe_money($recent['per_session']['contribution'], 2)) ?></strong> por sessão</li>
-        </ul>
-        <p class="mb-0 be-small">Quem faz a sessão muda o custo: sessão feita por você tem custo variável baixo (mais o seu pró-labore no fixo); sessão feita por tatuador parceiro já sai com o repasse dele. Por isso o break-even usa a média real do mix.</p>
-      </div>
-    </div>
-  </div>
-
-  <div class="be-section card enter">
-    <h2>A conta, destrinchada</h2>
-    <p class="lead">As fórmulas são simples. O difícil é classificar o extrato — e é isso que a página mostra embaixo.</p>
-    <div class="be-grid-2">
-      <div class="formula">
-        <b>Margem de contribuição por sessão</b><br>
-        = ticket médio − (repasse a tatuadores + material)<br><br>
-        <b>Break-even em faturamento</b><br>
-        = custos fixos ÷ (% de margem de contribuição)<br><br>
-        <b>Break-even em sessões</b><br>
-        = break-even em faturamento ÷ ticket médio<br><br>
-        <b>Folga</b><br>
-        = receita média − break-even em faturamento
-      </div>
-      <div>
-        <div class="be-calc">
-          <label>Ticket médio (R$)
-            <input class="calc-input" id="calc_ticket" type="number" step="0.01" value="<?= e(number_format($recent['per_session']['ticket'], 2, '.', '')) ?>">
-          </label>
-          <label>Custo variável (%)
-            <input class="calc-input" id="calc_var" type="number" step="0.01" value="<?= e(number_format($recent['var_pct'], 2, '.', '')) ?>">
-          </label>
-          <label>Fixos do estúdio (R$/mês)
-            <input class="calc-input" id="calc_fixed" type="number" step="0.01" value="<?= e(number_format($fx['total'], 2, '.', '')) ?>">
-          </label>
-          <label>Pró-labore (R$/mês)
-            <input class="calc-input" id="calc_prolabore" type="number" step="0.01" value="<?= e(number_format($fx['prolabore'], 2, '.', '')) ?>">
-          </label>
-          <label>Extras/fantasmas (R$/mês)
-            <input class="calc-input" id="calc_extras" type="number" step="0.01" value="0">
-          </label>
-        </div>
-        <div class="be-calc-out">
-          <div class="box"><span>Break-even faturamento</span><strong id="calc_be_rev">—</strong></div>
-          <div class="box"><span>Break-even sessões/mês</span><strong id="calc_be_sess">—</strong></div>
-          <div class="box"><span>Folga vs receita média</span><strong id="calc_folga">—</strong></div>
-        </div>
-        <p class="be-small mt-2 mb-0">Receita média usada na folga: <?= e(pbe_money($recent['avg']['revenue'], 2)) ?>/mês (jun–nov/2026). Mexe nos campos pra ver como o break-even se move.</p>
-      </div>
-    </div>
-  </div>
-
-  <div class="be-section card enter">
-    <h2>Ticket médio dos clientes pelos Pix recebidos</h2>
-    <p class="lead">Aqui está a parte que você achava difícil de estimar. O extrato não confirma que “a maioria é 50, 750 ou 1150” em valor — mas dá pra estimar o ticket por sessão pareando o sinal de R$ 50 com o pagamento seguinte do mesmo cliente.</p>
-
-    <div class="be-kpis" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-      <div class="be-kpi"><div class="label">Pix de clientes em 2026</div><div class="value"><?= e(pbe_money($t['client_total'], 0)) ?></div><div class="hint"><?= e(number_format($t['client_count'], 0, ',', '.')) ?> recebimentos (até 24/12)</div></div>
-      <div class="be-kpi"><div class="label">Sinais de R$ 50</div><div class="value"><?= e(number_format($t['deposit_count'], 0, ',', '.')) ?></div><div class="hint"><?= e(pbe_money($t['deposit_total'], 0)) ?> • <?= e(pbe_num($t['top_amounts_share_value_50'], 1)) ?>% do valor</div></div>
-      <div class="be-kpi"><div class="label">Ticket por sessão (sinal + pagamento)</div><div class="value"><?= e(pbe_money($t['matched_avg'], 0)) ?></div><div class="hint"><?= e(number_format($t['matched_count'], 0, ',', '.')) ?> sessões pareadas • mediana <?= e(pbe_money($t['matched_median'], 0)) ?></div></div>
-      <div class="be-kpi"><div class="label">Receita total ÷ sinais</div><div class="value"><?= e(pbe_money($t['revenue_per_deposit'], 0)) ?></div><div class="hint">Cross-check com a receita de 2026: <?= e(pbe_money($tot['revenue'], 0)) ?> ÷ <?= e(number_format($t['deposit_count'], 0, ',', '.')) ?> sinais</div></div>
-    </div>
-
-    <div class="be-callout mt-3">
-      <p class="mb-2"><strong>Tua hipótese vs. o extrato:</strong> o R$ 50 é mesmo o valor mais frequente em número de transações (<?= e(pbe_num($t['top_amounts_share_count_50'], 1)) ?>% dos recebimentos). Mas em <strong>valor</strong> ele é só <?= e(pbe_num($t['top_amounts_share_value_50'], 1)) ?>%. Os R$ 750 e R$ 1.150 juntos dão <?= e(number_format($t['combined_750_1150']['n'], 0, ',', '.')) ?> recebimentos e <?= e(pbe_money($t['combined_750_1150']['total'], 0)) ?>, ou <strong><?= e(pbe_num($t['combined_share_value'], 1)) ?>%</strong> do valor. O resto é uma cauda larga de valores (650, 950, 850, 1.050, 700, 100, 200...).</p>
-      <p class="mb-0 be-small">O ticket médio de sessão ficou em <strong><?= e(pbe_money($t['matched_avg'], 2)) ?></strong>, bem perto da tabela oficial de R$ 799. Os R$ 50 de sinal <strong>já estão somados ao valor da tatuagem</strong>: entram na receita total e, no pareamento, o ticket é o pagamento + R$ 50. Ainda há <?= e(number_format($t['unmatched_deposits'], 0, ',', '.')) ?> sinais de R$ 50 sem pagamento casado no extrato e <?= e(number_format($t['unmatched_payment_count'], 0, ',', '.')) ?> Pix sem sinal casado (<?= e(pbe_money($t['unmatched_payment_total'], 0)) ?>) — podem ser sessões futuras, pagamento no cartão/dinheiro, pomadas ou pagamentos parciais.</p>
-    </div>
-
-    <h3 class="mt-3" style="font-size:1rem;">Valores mais frequentes nos Pix de clientes (2026)</h3>
-    <div class="table-wrap">
-      <table class="be-table">
-        <thead><tr><th>Valor</th><th class="num">Qtd.</th><th class="num">Total</th><th class="num">% do valor</th><th class="num">% das transações</th></tr></thead>
-        <tbody>
-        <?php foreach ($t['top_amounts'] as $g): ?>
-          <tr class="<?= (abs($g['amount'] - 50) < 0.005 || abs($g['amount'] - 750) < 0.005 || abs($g['amount'] - 1150) < 0.005) ? 'be-highlight' : '' ?>">
-            <td><strong><?= e(pbe_money($g['amount'], 2)) ?></strong></td>
-            <td class="num"><?= e(number_format($g['n'], 0, ',', '.')) ?></td>
-            <td class="num"><?= e(pbe_money($g['total'], 2)) ?></td>
-            <td class="num"><?= e(pbe_num($g['share_value'], 1)) ?>%</td>
-            <td class="num"><?= e(pbe_num($g['share_count'], 1)) ?>%</td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="be-section card enter">
-    <h2>Compras de material de tatuagem</h2>
-    <p class="lead">Dá pra rastrear sim. O Plan separa lojas conhecidas e Pix para pessoa física, mas o Daniel confirmou em 25/12/2026 que <strong>todos os Pix identificados como material são material mesmo</strong>. Então os dois blocos entram no custo variável.</p>
-    <div class="be-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));">
-      <div class="be-kpi"><div class="label">Material total em 2026</div><div class="value"><?= e(pbe_money($mat['total'], 0)) ?></div><div class="hint"><?= e(pbe_num($mat['share_revenue'], 2)) ?>% da receita identificada</div></div>
-      <div class="be-kpi"><div class="label">Lojas identificadas</div><div class="value"><?= e(pbe_money($mat['store_total'], 0)) ?></div><div class="hint">Sensen, Electric Ink, DragoArt, AcoNasAgulhas e Tribo do Sol</div></div>
-      <div class="be-kpi"><div class="label">Pix PF de material</div><div class="value"><?= e(pbe_money($mat['pf_total'], 0)) ?></div><div class="hint">Uedrison, Camilo, Edson, Edmara — material confirmado</div></div>
-    </div>
-
-    <div class="be-two mt-3">
-      <div>
-        <h3>Lojas / fornecedores claros</h3>
-        <div class="table-wrap">
-          <table class="be-table">
-            <thead><tr><th>Loja</th><th class="num">Qtd.</th><th class="num">Total</th></tr></thead>
-            <tbody>
-            <?php foreach ($mat['store_breakdown'] as $row): ?>
-              <tr><td><?= e($row['name']) ?></td><td class="num"><?= e(number_format($row['count'], 0, ',', '.')) ?></td><td class="num"><?= e(pbe_money($row['value'], 2)) ?></td></tr>
-            <?php endforeach; ?>
-            </tbody>
-          </table>
-        </div>
-        <p class="be-small mt-2 mb-0">“Tribo do Sol Tattoo” entrou como loja/fornecedor (Pix de R$ 330 em 07/12), confirmado como material.</p>
-      </div>
-      <div>
-        <h3>Pix para pessoa física (categoria Materiais no Plan)</h3>
-        <div class="table-wrap">
-          <table class="be-table">
-            <thead><tr><th>Pessoa</th><th class="num">Qtd.</th><th class="num">Total</th></tr></thead>
-            <tbody>
-            <?php foreach ($mat['pf_breakdown'] as $row): ?>
-              <tr><td><?= e($row['name']) ?></td><td class="num"><?= e(number_format($row['count'], 0, ',', '.')) ?></td><td class="num"><?= e(pbe_money($row['value'], 2)) ?></td></tr>
-            <?php endforeach; ?>
-            </tbody>
-          </table>
-        </div>
-        <p class="be-small mt-2 mb-0">Confirmado pelo Daniel: esses Pix são compra de material mesmo (tinta, agulha, revendedor etc.), não repasse a tatuador. Entram no custo variável.</p>
-      </div>
-    </div>
-    <div class="be-callout good mt-3">
-      <p class="mb-0"><strong>Cartões de crédito:</strong> são dívidas pessoais, não do estúdio, e ficam fora do custo. O que é do estúdio foi pago via Pix/débito direto do Santander e já está no extrato. As lojas claras somam <?= e(pbe_money($mat['store_total'], 0)) ?> em 2026; o resto do material são os Pix para pessoa física confirmados como material.</p>
-    </div>
-  </div>
-
-  <div class="be-section card enter">
-    <h2>Pagamentos a tatuadores</h2>
-    <p class="lead">Estes são os repasses que aparecem no extrato e que batem com tatuadores/parceiros do CRM. Eles entram como custo variável (saem por sessão/receita).</p>
-    <div class="be-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));">
-      <div class="be-kpi"><div class="label">Repasses a tatuadores em 2026</div><div class="value"><?= e(pbe_money($art['total'], 0)) ?></div><div class="hint"><?= e(pbe_num($art['share_revenue'], 2)) ?>% da receita identificada</div></div>
-      <div class="be-kpi"><div class="label">Maior repasse: Theo</div><div class="value"><?= e(pbe_money($art['breakdown'][0]['value'] ?? 0, 0)) ?></div><div class="hint"><?= e(number_format($art['breakdown'][0]['count'] ?? 0, 0, ',', '.')) ?> Pix em 2026</div></div>
-      <div class="be-kpi"><div class="label">Outros pagamentos (Deise)</div><div class="value"><?= e(pbe_money($art['team_total'], 0)) ?></div><div class="hint">Jan–abr/2026 • provável equipe/atendimento, não tatuadora</div></div>
-    </div>
-    <div class="table-wrap mt-3">
-      <table class="be-table">
-        <thead><tr><th>Tatuador / parceiro</th><th class="num">Qtd. Pix</th><th class="num">Total 2026</th><th class="num">% da receita</th></tr></thead>
-        <tbody>
-        <?php foreach ($art['breakdown'] as $row): ?>
-          <tr>
-            <td><?= e($row['name']) ?></td>
-            <td class="num"><?= e(number_format($row['count'], 0, ',', '.')) ?></td>
-            <td class="num"><?= e(pbe_money($row['value'], 2)) ?></td>
-            <td class="num"><?= e(pbe_num($tot['revenue'] > 0 ? 100 * $row['value'] / $tot['revenue'] : 0, 2)) ?>%</td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-    <p class="be-small mt-2 mb-0">Theo concentra a maior parte. Aline Leite aparece em nov–dez/2026 (R$ <?= e(number_format(($art['breakdown'][3]['value'] ?? 0), 2, ',', '.')) ?>). Kayo apareceu em jun–ago e Fernando em ago–dez. Se algum desses Pix for aluguel de cadeira, guest ou reembolso, a classificação precisa mudar.</p>
-  </div>
-
-  <div class="be-section card enter">
-    <h2>Custos fixos usados no cálculo</h2>
-    <p class="lead">Mapeei o que o Plan tem como recorrente/lançado para o estúdio. O marketing entrou pelo valor real pago no extrato (Meta + Google), não pela meta de R$ 700.</p>
-    <div class="table-wrap">
-      <table class="be-table">
-        <thead><tr><th>Item</th><th class="num">R$/mês</th><th>Fonte / observação</th></tr></thead>
-        <tbody>
-        <?php foreach ($fx['items'] as $item): ?>
-          <tr>
-            <td><?= e($item['name']) ?> <?= $item['included'] ? '<span class="be-tag good">incluído</span>' : '<span class="be-tag warn">fora</span>' ?></td>
-            <td class="num"><?= e(pbe_money($item['value'], 2)) ?></td>
-            <td class="be-small"><?= e($item['source']) ?></td>
-          </tr>
-        <?php endforeach; ?>
-          <tr><td><strong>Total fixo do estúdio</strong></td><td class="num"><strong><?= e(pbe_money($fx['total'], 2)) ?></strong></td><td class="be-small">Soma dos itens incluídos</td></tr>
-          <tr><td>Pró-labore do Daniel</td><td class="num"><?= e(pbe_money($fx['prolabore'], 2)) ?></td><td class="be-small">Estimativa da memória financeira (custo de vida ~R$ 8 mil)</td></tr>
-          <tr><td>“Fantasmas”</td><td class="num"><?= e(pbe_money($fx['fantasmas'], 2)) ?></td><td class="be-small">As saídas sem nome do diagnóstico (~R$ 2 mil/mês)</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <h3 class="mt-3" style="font-size:1rem;">Itens que deixei fora (revisar)</h3>
-    <div class="table-wrap">
-      <table class="be-table">
-        <thead><tr><th>Item</th><th class="num">R$/mês</th><th>Por que ficou fora</th></tr></thead>
-        <tbody>
-        <?php foreach ($fx['optional'] as $item): ?>
-          <tr><td><?= e($item['name']) ?></td><td class="num"><?= e(pbe_money($item['value'], 2)) ?></td><td class="be-small"><?= e($item['note']) ?></td></tr>
-        <?php endforeach; ?>
-          <tr><td><strong>Total dos itens fora</strong></td><td class="num"><strong><?= e(pbe_money($fx['optional_total'], 2)) ?></strong></td><td class="be-small">Se algum for do estúdio, o break-even sobe</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="be-section card enter">
-    <h2>Break-even — cenários</h2>
-    <p class="lead">Cenário principal com a média de <strong>jun–nov/2026</strong>: receita média <?= e(pbe_money($recent['avg']['revenue'], 2)) ?>/mês, margem de contribuição de <strong><?= e(pbe_num($recent['cm_pct'], 2)) ?>%</strong>, ticket de <strong><?= e(pbe_money($recent['per_session']['ticket'], 2)) ?></strong>.</p>
-    <div class="table-wrap">
-      <table class="be-table">
-        <thead>
-          <tr><th>Cenário</th><th class="num">Fixo total/mês</th><th class="num">Break-even faturamento</th><th class="num">Sessões/mês</th><th class="num">Folga vs receita média</th></tr>
-        </thead>
-        <tbody>
-        <?php foreach ($recent['scenarios'] as $sc): ?>
-          <tr class="<?= $sc['name'] === 'Com pró-labore de R$ 8.000' ? 'be-highlight' : '' ?>">
-            <td><strong><?= e($sc['name']) ?></strong></td>
-            <td class="num"><?= e(pbe_money($sc['fixed_total'], 2)) ?></td>
-            <td class="num"><?= e(pbe_money($sc['be_revenue'], 2)) ?></td>
-            <td class="num"><?= e(pbe_num($sc['be_sessions'], 1)) ?></td>
-            <td class="num"><?= e(pbe_money($sc['margin_vs_avg'], 2)) ?> <span class="be-small">(<?= e(pbe_num($sc['margin_pct'], 1)) ?>%)</span></td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-    <div class="be-grid-2 mt-3">
-      <div class="be-callout">
-        <p class="mb-2"><strong>Se usar a média de jan–nov/2026</strong> (inclui meses mais fracos e menos repasse), a margem sobe para <?= e(pbe_num($year['cm_pct'], 2)) ?>% e o break-even com pró-labore cai para <strong><?= e(pbe_money($year['scenarios'][1]['be_revenue'], 0)) ?>/mês</strong> (~<?= e(pbe_num($year['scenarios'][1]['be_sessions'], 0)) ?> sessões). A diferença mostra que o custo variável subiu no segundo semestre.</p>
-        <p class="mb-0 be-small">A conta com jan–nov é mais otimista; a de jun–nov reflete melhor o momento atual (Theo mais caro em volume, Aline entrando, marketing maior).</p>
-      </div>
-      <div class="be-callout">
-        <p class="mb-2"><strong>Sensibilidade do ticket</strong> (break-even base com pró-labore, fixo <?= e(pbe_money($base['fixed_total'], 0)) ?>/mês):</p>
-        <div class="table-wrap">
-          <table class="be-table">
-            <thead><tr><th>Ticket</th><th class="num">Sessões/mês</th></tr></thead>
-            <tbody>
-              <tr><td><?= e(pbe_money(700, 0)) ?></td><td class="num"><?= e(pbe_num($base['be_sessions'] * $recent['per_session']['ticket'] / 700, 1)) ?></td></tr>
-              <tr class="be-highlight"><td><?= e(pbe_money($recent['per_session']['ticket'], 0)) ?> (atual)</td><td class="num"><?= e(pbe_num($base['be_sessions'], 1)) ?></td></tr>
-              <tr><td><?= e(pbe_money(900, 0)) ?></td><td class="num"><?= e(pbe_num($base['be_sessions'] * $recent['per_session']['ticket'] / 900, 1)) ?></td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="be-section card enter">
-    <h2>Mês a mês — 2026</h2>
-    <p class="lead">Receita = Pix de clientes + Cielo (cartão já líquido). Variável = repasse a tatuadores + material. Dezembro está até o dia 24 e não entra na média dos cenários.</p>
+    <h2>Como está o ano de 2026</h2>
+    <p class="be-lead">Clique no mês para abrir o resumo lá em cima. “Sobrou” já desconta tatuador, material, custos fixos e teu salário de R$ 8 mil. “Break-even” é o faturamento que empataria tudo no mês.</p>
     <div class="table-wrap">
       <table class="be-table">
         <thead>
           <tr>
             <th>Mês</th>
-            <th class="num">Pix clientes</th>
-            <th class="num">Cielo</th>
-            <th>Receita</th>
-            <th class="num">Artistas</th>
-            <th class="num">Material</th>
-            <th class="num">Variável</th>
-            <th class="num">CM %</th>
-            <th class="num">Sinais R$ 50</th>
+            <th class="num">Entrou</th>
+            <th class="num">Tatuador + material</th>
+            <th class="num">Fixos + teu salário</th>
+            <th class="num">Sobrou depois de tudo</th>
+            <th class="num">Break-even</th>
+            <th>Situação</th>
           </tr>
         </thead>
         <tbody>
-        <?php foreach ($data['monthly'] as $ym => $m): ?>
-          <tr>
-            <td><?= e(substr($ym, 5, 2)) ?>/<?= e(substr($ym, 0, 4)) ?><?= $ym === '2026-12' ? ' <span class="be-tag warn">parcial</span>' : '' ?></td>
-            <td class="num"><?= e(pbe_money($m['client_pix'], 2)) ?></td>
-            <td class="num"><?= e(pbe_money($m['cielo'], 2)) ?></td>
-            <td>
-              <div class="be-bar" title="<?= e(pbe_money($m['revenue'], 2)) ?>"><i style="width:<?= $maxRevenue > 0 ? e(number_format(100 * $m['revenue'] / $maxRevenue, 1, '.', '')) : '0' ?>%"></i></div>
-              <div class="be-small"><?= e(pbe_money($m['revenue'], 0)) ?></div>
-            </td>
-            <td class="num"><?= e(pbe_money($m['artists'], 2)) ?></td>
-            <td class="num"><?= e(pbe_money($m['material'], 2)) ?></td>
-            <td class="num"><?= e(pbe_money($m['variable'], 2)) ?></td>
-            <td class="num"><?= e($m['cm_pct'] !== null ? pbe_num($m['cm_pct'], 1) . '%' : '—') ?></td>
-            <td class="num"><?= e(number_format($m['dep50_n'], 0, ',', '.')) ?> <span class="be-small">(<?= e(pbe_money($m['dep50_amt'], 0)) ?>)</span></td>
+        <?php foreach ($yearRows as $ym => $row): ?>
+          <?php $mm = $row['m']; ?>
+          <tr class="<?= $ym === $selectedMonth ? 'be-selected' : '' ?>">
+            <td><a class="be-month-link" href="<?= e(base_path('break-even.php?instance_id=' . (int) $instanceId . '&month=' . urlencode($ym))) ?>"><?= e($monthLabel($ym)) ?></a></td>
+            <td class="num"><?= e(pbe_money($mm['revenue'], 0)) ?></td>
+            <td class="num"><?= e(pbe_money($mm['variable'], 0)) ?></td>
+            <td class="num"><?= e(pbe_money($row['fixed'], 0)) ?></td>
+            <td class="num" style="color:<?= $row['result'] >= 0 ? '#15803d' : '#be123c' ?>;font-weight:800;"><?= $row['result'] >= 0 ? '' : '-' ?><?= e(pbe_money(abs($row['result']), 0)) ?></td>
+            <td class="num"><?= e(pbe_money($row['be'] ?? 0, 0)) ?></td>
+            <td><span class="be-tag <?= ($row['above'] ?? 0) >= 0 ? 'good' : 'bad' ?>"><?= ($row['above'] ?? 0) >= 0 ? 'acima' : 'abaixo' ?> <?= e(pbe_money(abs($row['above'] ?? 0), 0)) ?></span></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
       </table>
     </div>
-    <p class="be-small mt-2 mb-0">Receita total de 2026 até 24/12: <strong><?= e(pbe_money($tot['revenue'], 2)) ?></strong> (Pix clientes <?= e(pbe_money($tot['client_pix'], 2)) ?> + Cielo <?= e(pbe_money($tot['cielo'], 2)) ?>). Material total <?= e(pbe_money($mat['total'], 2)) ?> • repasses a tatuadores <?= e(pbe_money($art['total'], 2)) ?> • equipe (Deise) <?= e(pbe_money($art['team_total'], 2)) ?>.</p>
+    <p class="be-small mt-2 mb-0">Em jan–abr/2026 aparecem Pix para a Deise (R$ <?= e(number_format($art['team_total'], 2, ',', '.')) ?> no total) como “outros”; em jun–nov ela não aparece. O mês selecionado no topo usa os números reais dele, não a média.</p>
   </div>
 
   <div class="be-section card enter">
-    <h2>De onde saiu cada número (e o que ainda está torto)</h2>
-    <ul class="be-list">
-      <li><strong>Base bruta:</strong> <?= e(number_format($data['rows_used'], 0, ',', '.')) ?> lançamentos da conta Santander via Pluggy, até <?= e(date('d/m/Y', strtotime($data['data_until']))) ?>.
-        A planilha antiga do Santander (<code>planilhaExtratoSantander.xls</code>) foi ignorada para não duplicar jun–jul/2026. O PagBank tem só 19 linhas antigas e ficou fora da conta principal.</li>
-      <li><strong>Receita:</strong> Pix de clientes (descrição “PIX RECEBIDO”, excluindo Cielo, Theo, Aline, Francielen e empresas não-clientes como Zippi, Bernardo Soluções, Reforma Total, C&A Vidros, Ferizolla, New Four, NSX e Ankh Tattoo) + Cielo.
-        O Cielo já entra líquido de taxa; o extrato não mostra a taxa bruta do cartão.</li>
-      <li><strong>Ticket:</strong> pareamento de sinal de R$ 50 com o próximo pagamento do mesmo CPF/CNPJ em até 90 dias; o ticket é o pagamento + R$ 50 (o sinal é abatido no pagamento, mas faz parte do valor total). Resultado: <?= e(number_format($t['matched_count'], 0, ',', '.')) ?> sessões, ticket médio <?= e(pbe_money($t['matched_avg'], 2)) ?>.
-        Cross-check: receita total de 2026 ÷ <?= e(number_format($t['deposit_count'], 0, ',', '.')) ?> sinais = <?= e(pbe_money($t['revenue_per_deposit'], 2)) ?>; tabela oficial = R$ 799.</li>
-      <li><strong>Limitação importante:</strong> <?= e(number_format($t['unmatched_deposits'], 0, ',', '.')) ?> sinais ficaram sem pagamento casado e <?= e(number_format($t['unmatched_payment_count'], 0, ',', '.')) ?> Pix ficaram sem sinal (<?= e(pbe_money($t['unmatched_payment_total'], 0)) ?>). Parte é sessão futura, pagamento no cartão/dinheiro, pomada ou pagamento parcial. Isso mexe no ticket, mas não muda a ordem de grandeza.</li>
-      <li><strong>Materiais:</strong> lojas claras (Sensen, Electric Ink, DragoArt, AcoNasAgulhas, Tribo do Sol) = <?= e(pbe_money($mat['store_total'], 2)) ?>. Pix a pessoas físicas (Uedrison, Camilo, Edson, Edmara) = <?= e(pbe_money($mat['pf_total'], 2)) ?>. <strong>Confirmado pelo Daniel: tudo isso é material mesmo.</strong></li>
-      <li><strong>Cartões de crédito:</strong> são dívidas pessoais, não do estúdio, e ficam fora do custo. O que é do estúdio foi pago via Pix/débito direto do Santander e já está no extrato.</li>
-      <li><strong>Deise:</strong> R$ <?= e(number_format($art['team_total'], 2, ',', '.')) ?> em jan–abr/2026. Deixei fora de “artistas” (não aparece como tatuadora nos agendamentos) e sinalizei como equipe/atendimento. Em jun–nov o valor é zero.</li>
-      <li><strong>Fixos:</strong> aluguel R$ 1.100 (Pix Joaquim variou de R$ 1.000 a R$ 1.200), água, luz do estúdio, internet, marketing real (média <?= e(pbe_money($fx['ads_recent_avg'], 2)) ?>/mês em jun–nov) e CNPJ/contador R$ 200/mês (valor novo; os R$ 600 de out/nov foram pontuais). Vivo, condomínio e luz do apartamento ficaram fora — total <?= e(pbe_money($fx['optional_total'], 2)) ?>/mês.</li>
-      <li><strong>É o caixa do extrato, não o DRE contábil:</strong> não há provisão de imposto variável, depreciação de equipamento, 13º/férias, taxa de cartão detalhada nem reserva de manutenção. O break-even serve para decisão de caixa, não para fechar contabilidade.</li>
-    </ul>
+    <h2>As três contas que importam (sem contabilês)</h2>
+    <p class="be-lead">Aqui está a média de jun–nov/2026, que é o momento atual do estúdio. O mês selecionado acima pode variar.</p>
+    <div class="be-grid-3">
+      <div class="be-box">
+        <h3>1. Quanto custa uma tatuagem</h3>
+        <strong class="big"><?= e(pbe_money($recent['per_session']['variable'], 0)) ?></strong>
+        <p>Ticket médio: <?= e(pbe_money($recent['per_session']['ticket'], 0)) ?>. Desse valor saem <strong><?= e(pbe_money($recent['per_session']['artist'], 0)) ?></strong> de tatuador e <strong><?= e(pbe_money($recent['per_session']['material'], 0)) ?></strong> de material. Sobram <strong><?= e(pbe_money($recent['per_session']['contribution'], 0)) ?></strong> para pagar aluguel, anúncio, água, luz, contador e teu salário.</p>
+      </div>
+      <div class="be-box">
+        <h3>2. Custos fixos do estúdio</h3>
+        <strong class="big"><?= e(pbe_money($fixedStudio, 0)) ?>/mês</strong>
+        <p>Aluguel <?= e(pbe_money(1100, 0)) ?> • anúncio (Meta+Google) <?= e(pbe_money($fx['ads_recent_avg'], 0)) ?> • água <?= e(pbe_money(163.96, 0)) ?> • internet <?= e(pbe_money(99.99, 0)) ?> • luz do estúdio <?= e(pbe_money(33.18, 0)) ?> • contador <?= e(pbe_money(200, 0)) ?>. Fora: teu salário e itens pessoais (Vivo, condomínio, luz do apto).</p>
+      </div>
+      <div class="be-box">
+        <h3>3. Break-even do estúdio</h3>
+        <strong class="big"><?= e(pbe_money($fixedStudio + $prolabore, 0)) ?>/mês</strong>
+        <p>Fixos <?= e(pbe_money($fixedStudio, 0)) ?> + teu salário <?= e(pbe_money($prolabore, 0)) ?>. Como sobram <?= e(pbe_money($recent['per_session']['contribution'], 0)) ?> por tatuagem, precisa de <strong><?= e(pbe_num($recent['scenarios'][1]['be_sessions'], 1)) ?> tatuagens/mês</strong> (~<?= e(pbe_num($recent['scenarios'][1]['be_sessions'] / 4.33, 1)) ?>/semana). Com mais R$ 2 mil de fantasmas: <strong><?= e(pbe_num($recent['scenarios'][2]['be_sessions'], 1)) ?> tatuagens/mês</strong>.</p>
+      </div>
+    </div>
   </div>
 
+  <div class="be-section card enter">
+    <h2>Ticket médio: quanto o cliente paga por tatuagem</h2>
+    <p class="be-lead">O sinal de R$ 50 é abatido na hora do pagamento, mas faz parte do valor total. Quando o cliente paga R$ 750 depois de já ter pagado R$ 50, a tatuagem foi de R$ 800.</p>
+    <div class="be-kpis">
+      <div class="be-kpi">
+        <div class="label">Ticket médio por tatuagem</div>
+        <div class="value"><?= e(pbe_money($t['matched_avg'], 0)) ?></div>
+        <div class="hint">Pareando sinal + pagamento (<?= e(number_format($t['matched_count'], 0, ',', '.')) ?> tatuagens em 2026)</div>
+      </div>
+      <div class="be-kpi">
+        <div class="label">Sinais de R$ 50 em 2026</div>
+        <div class="value"><?= e(number_format($t['deposit_count'], 0, ',', '.')) ?></div>
+        <div class="hint"><?= e(pbe_money($t['deposit_total'], 0)) ?> — quase metade das transações</div>
+      </div>
+      <div class="be-kpi">
+        <div class="label">R$ 750 + R$ 1.150</div>
+        <div class="value"><?= e(pbe_num($t['combined_share_value'], 1)) ?>%</div>
+        <div class="hint">Só 42 recebimentos; do valor total, é só isso</div>
+      </div>
+      <div class="be-kpi">
+        <div class="label">Outra conferência</div>
+        <div class="value"><?= e(pbe_money($t['revenue_per_deposit'], 0)) ?></div>
+        <div class="hint">Receita total de 2026 ÷ 408 sinais = ticket médio</div>
+      </div>
+    </div>
+    <div class="be-grid-2 mt-3">
+      <div class="table-wrap">
+        <table class="be-table">
+          <thead><tr><th>Valor que o cliente pagou</th><th class="num">Qtd.</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            <tr><td>R$ 50 (sinal)</td><td class="num"><?= e(number_format($t['key_50']['n'], 0, ',', '.')) ?></td><td class="num"><?= e(pbe_money($t['key_50']['total'], 2)) ?></td></tr>
+            <tr><td>R$ 750</td><td class="num"><?= e(number_format($t['key_750']['n'], 0, ',', '.')) ?></td><td class="num"><?= e(pbe_money($t['key_750']['total'], 2)) ?></td></tr>
+            <tr><td>R$ 1.150</td><td class="num"><?= e(number_format($t['key_1150']['n'], 0, ',', '.')) ?></td><td class="num"><?= e(pbe_money($t['key_1150']['total'], 2)) ?></td></tr>
+            <?php foreach (array_slice($t['top_amounts'], 0, 5) as $g): ?>
+              <?php if (in_array((float) $g['amount'], [50.0, 750.0, 1150.0], true)) continue; ?>
+              <tr><td>R$ <?= e(number_format($g['amount'], 2, ',', '.')) ?></td><td class="num"><?= e(number_format($g['n'], 0, ',', '.')) ?></td><td class="num"><?= e(pbe_money($g['total'], 2)) ?></td></tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+      <div class="be-box">
+        <h3>O que isso quer dizer</h3>
+        <p>Não é verdade que quase tudo é R$ 750 ou R$ 1.150. Esses dois valores juntos são <strong><?= e(pbe_num($t['combined_share_value'], 1)) ?>%</strong> do dinheiro que entrou. Tem muita tatuagem de R$ 650, R$ 950, R$ 850, R$ 1.050, R$ 700 e até de R$ 100/200 (pomada, complemento, pagamento parcial etc.).</p>
+        <p>O ticket médio que eu uso é <strong><?= e(pbe_money($t['matched_avg'], 2)) ?></strong>, bem perto da tabela oficial de R$ 799.</p>
+        <p class="be-small">Ainda há <?= e(number_format($t['unmatched_deposits'], 0, ',', '.')) ?> sinais de R$ 50 sem pagamento casado e <?= e(number_format($t['unmatched_payment_count'], 0, ',', '.')) ?> Pix sem sinal; podem ser sessões futuras, pagamento no cartão/dinheiro, pomada ou pagamento parcial.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="be-section card enter">
+    <h2>Material e tatuadores em 2026</h2>
+    <p class="be-lead">Tudo que apareceu como material foi confirmado por você: é material mesmo. Os cartões de crédito são dívidas pessoais e ficaram fora; o que é do estúdio foi pago via Pix/débito no Santander e está no extrato.</p>
+    <div class="be-grid-2">
+      <div>
+        <h3>Material: <?= e(pbe_money($mat['total'], 2)) ?> (<?= e(pbe_num($mat['share_revenue'], 2)) ?>% da receita)</h3>
+        <div class="table-wrap">
+          <table class="be-table">
+            <thead><tr><th>Origem</th><th class="num">Valor</th></tr></thead>
+            <tbody>
+              <tr><td>Lojas/fornecedores (Sensen, Electric Ink, DragoArt, AcoNasAgulhas, Tribo do Sol)</td><td class="num"><?= e(pbe_money($mat['store_total'], 2)) ?></td></tr>
+              <?php foreach ($mat['pf_breakdown'] as $row): ?>
+                <tr><td><?= e($row['name']) ?> (Pix)</td><td class="num"><?= e(pbe_money($row['value'], 2)) ?></td></tr>
+              <?php endforeach; ?>
+              <tr><td><strong>Total material</strong></td><td class="num"><strong><?= e(pbe_money($mat['total'], 2)) ?></strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h3>Tatuadores: <?= e(pbe_money($art['total'], 2)) ?> (<?= e(pbe_num($art['share_revenue'], 2)) ?>% da receita)</h3>
+        <div class="table-wrap">
+          <table class="be-table">
+            <thead><tr><th>Tatuador</th><th class="num">Pix</th><th class="num">Valor</th></tr></thead>
+            <tbody>
+              <?php foreach ($art['breakdown'] as $row): ?>
+                <tr><td><?= e($row['name']) ?></td><td class="num"><?= e(number_format($row['count'], 0, ',', '.')) ?></td><td class="num"><?= e(pbe_money($row['value'], 2)) ?></td></tr>
+              <?php endforeach; ?>
+              <tr><td><strong>Total tatuadores</strong></td><td></td><td class="num"><strong><?= e(pbe_money($art['total'], 2)) ?></strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="be-small mt-2 mb-0">Além disso, teve <?= e(pbe_money($art['team_total'], 2)) ?> de Pix para a Deise em jan–abr/2026 (equipe/atendimento), fora do time de tatuadores.</p>
+      </div>
+    </div>
+  </div>
+
+  <details class="be-details">
+    <summary>Regras da conta (se quiser conferir)</summary>
+    <ul>
+      <li><strong>Base:</strong> <?= e(number_format($data['rows_used'], 0, ',', '.')) ?> lançamentos do Santander via Pluggy, de 2025 até <?= e(date('d/m/Y', strtotime($data['data_until']))) ?>. A planilha antiga do Santander foi ignorada para não contar jun–jul/2026 duas vezes. O foco desta página é 2026.</li>
+      <li><strong>Entrou no caixa:</strong> Pix de clientes + Cielo (cartão já líquido). Não entram Cielo, Theo, Aline, Francielen e empresas que não são clientes.</li>
+      <li><strong>Cartões de crédito:</strong> dívidas pessoais, fora do estúdio; o que é do estúdio foi pago por Pix/débito do Santander e está no extrato.</li>
+      <li><strong>Materiais:</strong> lojas + Pix para Uedrison, Camilo, Edson e Edmara — todos confirmados como material.</li>
+      <li><strong>Ticket:</strong> sinal de R$ 50 + pagamento seguinte do mesmo CPF/CNPJ em até 90 dias. Ticket médio <?= e(pbe_money($t['matched_avg'], 2)) ?> em <?= e(number_format($t['matched_count'], 0, ',', '.')) ?> tatuagens.</li>
+      <li><strong>Custos fixos:</strong> aluguel R$ 1.100, Sabesp R$ 163,96, Enel Estúdio R$ 33,18, internet estúdio R$ 99,99, marketing real (Meta+Google, média jun–nov) R$ <?= e(number_format($fx['ads_recent_avg'], 2, ',', '.')) ?> e contador R$ 200. O R$ 600 de out/nov foi pontual. Fora do cálculo: Vivo R$ 238,14, condomínio R$ 303,71 e luz do apto R$ 216,84 (total R$ 758,69).</li>
+      <li><strong>É caixa do extrato, não DRE contábil:</strong> não há provisão de imposto variável, depreciação, 13º/férias nem reserva de manutenção.</li>
+      <li><strong>Mês selecionado:</strong> usa o custo de tatuador/material daquele mês. A média de jun–nov é usada só nos três cartões de referência e no ticket.</li>
+    </ul>
+  </details>
+
   <div class="card be-footer">
-    Página gerada em <?= e(date('d/m/Y H:i')) ?> • Fonte: plan_financeiro.bank_transactions • Login: <?= e($auth->currentUser()['name'] ?? '') ?>.
+    Página gerada em <?= e(date('d/m/Y H:i')) ?> • Fonte: plan_financeiro.bank_transactions • <?= e($auth->currentUser()['name'] ?? '') ?>.
     <a href="<?= e(base_path('dashboard.php')) ?>">Voltar ao Financeiro</a>
   </div>
 
 <?php endif; ?>
 </div>
-<?php if ($data !== null): ?>
-<script>
-(function () {
-  var ids = ['calc_ticket', 'calc_var', 'calc_fixed', 'calc_prolabore', 'calc_extras'];
-  var avgRevenue = <?= json_encode((float) $recent['avg']['revenue']) ?>;
-  function money(v) {
-    return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
-  function val(id) {
-    var el = document.getElementById(id);
-    var n = parseFloat(String(el.value).replace(',', '.'));
-    return isFinite(n) ? n : 0;
-  }
-  function calc() {
-    var ticket = val('calc_ticket');
-    var varPct = val('calc_var');
-    var fixed = val('calc_fixed');
-    var prolabore = val('calc_prolabore');
-    var extras = val('calc_extras');
-    var totalFixed = fixed + prolabore + extras;
-    var cmRatio = 1 - (varPct / 100);
-    var cm = ticket * cmRatio;
-    var beRev = cmRatio > 0 ? totalFixed / cmRatio : 0;
-    var beSess = cm > 0 ? totalFixed / cm : 0;
-    var folga = avgRevenue - beRev;
-    document.getElementById('calc_be_rev').textContent = cmRatio > 0 ? money(beRev) : '—';
-    document.getElementById('calc_be_sess').textContent = cm > 0 ? beSess.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—';
-    document.getElementById('calc_folga').textContent = cmRatio > 0 ? money(folga) : '—';
-    document.getElementById('calc_folga').style.color = folga >= 0 ? '#15803d' : '#be123c';
-  }
-  ids.forEach(function (id) {
-    var el = document.getElementById(id);
-    if (el) { el.addEventListener('input', calc); el.addEventListener('change', calc); }
-  });
-  calc();
-})();
-</script>
-<?php endif; ?>
 </body>
 </html>
