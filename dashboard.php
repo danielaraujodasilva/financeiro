@@ -618,6 +618,7 @@ $selectedMonthLabel = $monthLabelMap[substr($selectedMonth, 5, 2)] . ' de ' . su
               ['label' => 'Metas', 'href' => base_path('goals.php?instance_id=' . (int) ($instances[0]['id'] ?? 0))],
               ['label' => 'Planejamento', 'href' => base_path('calendar.php?instance_id=' . (int) ($instances[0]['id'] ?? 0))],
                 ['label' => 'Conteúdo', 'href' => base_path('conteudo.php?instance_id=' . (int) ($instances[0]['id'] ?? 0))],
+                ['label' => 'Break-even', 'href' => base_path('break-even.php?instance_id=' . (int) ($instances[0]['id'] ?? 0))],
               ];
               foreach ($advancedLinks as $link):
               ?>

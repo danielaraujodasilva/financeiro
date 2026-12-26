@@ -23,6 +23,7 @@ function financial_nav(int $instanceId, string $current = ''): void
         'goals' => ['Metas', base_path('goals.php?instance_id=' . $instanceId)],
         'calendar' => ['Calendário', base_path('calendar.php?instance_id=' . $instanceId)],
         'dre' => ['Resultado do estúdio', base_path('dre.php?instance_id=' . $instanceId)],
+        'breakeven' => ['Break-even', base_path('break-even.php?instance_id=' . $instanceId)],
         'simulator' => ['Simulador', base_path('simulator.php?instance_id=' . $instanceId)],
         'smart_rules' => ['Regras automáticas', base_path('smart-rules.php?instance_id=' . $instanceId)],
         'appointments' => ['Agenda/Receita', base_path('appointments.php?instance_id=' . $instanceId)],
