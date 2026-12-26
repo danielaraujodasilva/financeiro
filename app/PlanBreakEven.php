@@ -73,11 +73,20 @@ function pbe_compute(PDO $pdo): array
         $direction = (string) $row['direction'];
 
         $payerDoc = '';
+        $payerName = '';
         if ($direction === 'credit' && !empty($row['raw_json'])) {
             $raw = json_decode((string) $row['raw_json'], true);
             if (is_array($raw)) {
                 $payerDoc = (string) ($raw['paymentData']['payer']['documentNumber']['value'] ?? '');
+                $payerName = (string) ($raw['paymentData']['payer']['name'] ?? '');
             }
+        }
+        $displayName = trim($payerName);
+        if ($displayName === '') {
+            $rawDesc = trim((string) ($row['description'] ?? ''));
+            $displayName = $direction === 'credit'
+                ? trim(preg_replace('/^PIX RECEBIDO\s*/i', '', $rawDesc) ?? $rawDesc)
+                : trim(preg_replace('/^PIX ENVIADO\s*/i', '', $rawDesc) ?? $rawDesc);
         }
 
         $isClientPix = false;
@@ -111,6 +120,8 @@ function pbe_compute(PDO $pdo): array
             'ym' => $ym,
             'direction' => $direction,
             'amount' => $amt,
+            'description' => (string) ($row['description'] ?? ''),
+            'party_name' => $displayName,
             'dn' => $dn,
             'payer_doc' => preg_replace('/\D/', '', $payerDoc),
             'client_pix' => $isClientPix,
@@ -125,8 +136,16 @@ function pbe_compute(PDO $pdo): array
     }
 
     $monthOrder = [];
-    for ($m = 1; $m <= 12; $m++) {
-        $monthOrder[] = sprintf('2026-%02d', $m);
+    foreach ($rows as $r) {
+        $ym = $r['ym'];
+        if ($ym >= '2026-01') {
+            $monthOrder[$ym] = true;
+        }
+    }
+    $monthOrder = array_keys($monthOrder);
+    sort($monthOrder);
+    if (!$monthOrder) {
+        $monthOrder = [date('Y-m')];
     }
 
     $monthly = [];
@@ -481,6 +500,7 @@ function pbe_compute(PDO $pdo): array
         'data_until' => $dataUntil,
         'month_order' => $monthOrder,
         'monthly' => $monthly,
+        'rows' => $rows,
         'totals' => $totals,
         'ticket' => [
             'client_count' => count($clientPix2026),
