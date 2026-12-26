@@ -509,6 +509,7 @@ if ($data !== null) {
       <li><strong>Neste mês:</strong> tatuador + material = <?= e(pbe_money($variable, 2)) ?> (<?= e(pbe_num($varRatio * 100, 1)) ?>% do que entrou); custos fixos + teu salário = <?= e(pbe_money($totalNeededToCover, 2)) ?>; break-even = <?= e(pbe_money($beRevenue ?? 0, 2)) ?>.</li>
       <li><strong>Custos fixos:</strong> aluguel, água, luz do estúdio e internet saem das regras recorrentes do Plan; contador R$ 200; anúncio (Meta + Google) pelo valor real do mês. Vivo, condomínio e luz do apartamento ficaram fora.</li>
       <li><strong>Sinal de R$ 50:</strong> faz parte do valor total da tatuagem e já está somado na receita e no ticket. Material: tudo confirmado como material. Cartões de crédito: dívidas pessoais, fora do estúdio.</li>
+      <li><strong>“Fantasmas” (~R$ 2 mil/mês):</strong> ainda ficaram fora porque não sabemos se já estão dentro dessas saídas do extrato. Se forem custo extra, é só avisar que eu coloco na conta e o break-even sobe.</li>
       <li><strong>Atualização:</strong> a página lê o banco do Plan Financeiro ao vivo. Quando o Pluggy sincronizar o extrato, os números e os meses novos aparecem aqui sozinhos.</li>
       <li><strong>Limite:</strong> é caixa do extrato, não DRE contábil. Ainda tem <?= e(number_format($data['ticket']['unmatched_deposits'], 0, ',', '.')) ?> sinais sem pagamento casado e <?= e(number_format($data['ticket']['unmatched_payment_count'], 0, ',', '.')) ?> Pix sem sinal no total; podem ser sessões futuras, cartão/dinheiro, pomada ou parcial.</li>
     </ul>
