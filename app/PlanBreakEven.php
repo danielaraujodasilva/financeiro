@@ -370,7 +370,7 @@ function pbe_compute(PDO $pdo): array
         ['name' => 'Luz estúdio (Enel)', 'value' => 33.18, 'source' => 'Regra recorrente "Enel Estúdio".', 'included' => true],
         ['name' => 'Internet estúdio', 'value' => 99.99, 'source' => 'Regra recorrente.', 'included' => true],
         ['name' => 'Marketing (Meta + Google)', 'value' => $adsRecentAvg, 'source' => 'Média real paga no extrato em jun–nov/2026 (não a regra de R$ 700).', 'included' => true],
-        ['name' => 'CNPJ Tattoo / imposto', 'value' => 600.00, 'source' => 'Lançamentos de out/nov/2026; confirmar se é mensal e se é DAS/contador.', 'included' => true],
+        ['name' => 'CNPJ / contador', 'value' => 200.00, 'source' => 'Valor informado pelo Daniel em 25/12/2026. Os R$ 600 lançados em out/nov/2026 foram pontuais.', 'included' => true],
     ];
     $fixedTotal = 0.0;
     foreach ($fixedItems as $item) {

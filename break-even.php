@@ -220,7 +220,7 @@ if ($data !== null) {
 
     <div class="be-callout mt-3">
       <p class="mb-2"><strong>Tua hipótese vs. o extrato:</strong> o R$ 50 é mesmo o valor mais frequente em número de transações (<?= e(pbe_num($t['top_amounts_share_count_50'], 1)) ?>% dos recebimentos). Mas em <strong>valor</strong> ele é só <?= e(pbe_num($t['top_amounts_share_value_50'], 1)) ?>%. Os R$ 750 e R$ 1.150 juntos dão <?= e(number_format($t['combined_750_1150']['n'], 0, ',', '.')) ?> recebimentos e <?= e(pbe_money($t['combined_750_1150']['total'], 0)) ?>, ou <strong><?= e(pbe_num($t['combined_share_value'], 1)) ?>%</strong> do valor. O resto é uma cauda larga de valores (650, 950, 850, 1.050, 700, 100, 200...).</p>
-      <p class="mb-0 be-small">O ticket médio de sessão ficou em <strong><?= e(pbe_money($t['matched_avg'], 2)) ?></strong>, bem perto da tabela oficial de R$ 799. Ainda há <?= e(number_format($t['unmatched_deposits'], 0, ',', '.')) ?> sinais de R$ 50 sem pagamento casado no extrato e <?= e(number_format($t['unmatched_payment_count'], 0, ',', '.')) ?> Pix sem sinal casado (<?= e(pbe_money($t['unmatched_payment_total'], 0)) ?>) — podem ser sessões futuras, pagamento no cartão/dinheiro, pomadas ou pagamentos parciais.</p>
+      <p class="mb-0 be-small">O ticket médio de sessão ficou em <strong><?= e(pbe_money($t['matched_avg'], 2)) ?></strong>, bem perto da tabela oficial de R$ 799. Os R$ 50 de sinal <strong>já estão somados ao valor da tatuagem</strong>: entram na receita total e, no pareamento, o ticket é o pagamento + R$ 50. Ainda há <?= e(number_format($t['unmatched_deposits'], 0, ',', '.')) ?> sinais de R$ 50 sem pagamento casado no extrato e <?= e(number_format($t['unmatched_payment_count'], 0, ',', '.')) ?> Pix sem sinal casado (<?= e(pbe_money($t['unmatched_payment_total'], 0)) ?>) — podem ser sessões futuras, pagamento no cartão/dinheiro, pomadas ou pagamentos parciais.</p>
     </div>
 
     <h3 class="mt-3" style="font-size:1rem;">Valores mais frequentes nos Pix de clientes (2026)</h3>
@@ -244,11 +244,11 @@ if ($data !== null) {
 
   <div class="be-section card enter">
     <h2>Compras de material de tatuagem</h2>
-    <p class="lead">Dá pra rastrear parte sim. O problema é que o Plan classifica como “Materiais” tanto lojas conhecidas quanto Pix para pessoa física — e esses dois blocos contam histórias diferentes.</p>
+    <p class="lead">Dá pra rastrear sim. O Plan separa lojas conhecidas e Pix para pessoa física, mas o Daniel confirmou em 25/12/2026 que <strong>todos os Pix identificados como material são material mesmo</strong>. Então os dois blocos entram no custo variável.</p>
     <div class="be-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));">
       <div class="be-kpi"><div class="label">Material total em 2026</div><div class="value"><?= e(pbe_money($mat['total'], 0)) ?></div><div class="hint"><?= e(pbe_num($mat['share_revenue'], 2)) ?>% da receita identificada</div></div>
       <div class="be-kpi"><div class="label">Lojas identificadas</div><div class="value"><?= e(pbe_money($mat['store_total'], 0)) ?></div><div class="hint">Sensen, Electric Ink, DragoArt, AcoNasAgulhas e Tribo do Sol</div></div>
-      <div class="be-kpi"><div class="label">Pix PF marcados como Materiais</div><div class="value"><?= e(pbe_money($mat['pf_total'], 0)) ?></div><div class="hint">Uedrison, Camilo, Edson, Edmara — revisar se é insumo ou repasse</div></div>
+      <div class="be-kpi"><div class="label">Pix PF de material</div><div class="value"><?= e(pbe_money($mat['pf_total'], 0)) ?></div><div class="hint">Uedrison, Camilo, Edson, Edmara — material confirmado</div></div>
     </div>
 
     <div class="be-two mt-3">
@@ -264,7 +264,7 @@ if ($data !== null) {
             </tbody>
           </table>
         </div>
-        <p class="be-small mt-2 mb-0">“Tribo do Sol Tattoo” entrou como loja/fornecedor, mas é um Pix de R$ 330 em 07/12; confirmar se é material ou outra coisa.</p>
+        <p class="be-small mt-2 mb-0">“Tribo do Sol Tattoo” entrou como loja/fornecedor (Pix de R$ 330 em 07/12), confirmado como material.</p>
       </div>
       <div>
         <h3>Pix para pessoa física (categoria Materiais no Plan)</h3>
@@ -278,11 +278,11 @@ if ($data !== null) {
             </tbody>
           </table>
         </div>
-        <p class="be-small mt-2 mb-0">Esses pagamentos são frequentes e variáveis (R$ 30 a R$ 900). Podem ser compra de tinta/agulha de revendedor, mas também podem ser repasse a tatuador. O rótulo “Materiais” é do Plan; a conta usa o total como custo variável.</p>
+        <p class="be-small mt-2 mb-0">Confirmado pelo Daniel: esses Pix são compra de material mesmo (tinta, agulha, revendedor etc.), não repasse a tatuador. Entram no custo variável.</p>
       </div>
     </div>
-    <div class="be-callout warn mt-3">
-      <p class="mb-0"><strong>Atenção:</strong> os cartões de crédito (Cartão Daniel / Cartão Fran) não estão importados no Plan. Se você compra material no crédito, esse valor <strong>não</strong> está aqui. As lojas claras no extrato somam só <?= e(pbe_money($mat['store_total'], 0)) ?> em 2026; o grosso dos “materiais” é Pix para pessoa física.</p>
+    <div class="be-callout good mt-3">
+      <p class="mb-0"><strong>Cartões de crédito:</strong> são dívidas pessoais, não do estúdio, e ficam fora do custo. O que é do estúdio foi pago via Pix/débito direto do Santander e já está no extrato. As lojas claras somam <?= e(pbe_money($mat['store_total'], 0)) ?> em 2026; o resto do material são os Pix para pessoa física confirmados como material.</p>
     </div>
   </div>
 
@@ -436,13 +436,13 @@ if ($data !== null) {
         A planilha antiga do Santander (<code>planilhaExtratoSantander.xls</code>) foi ignorada para não duplicar jun–jul/2026. O PagBank tem só 19 linhas antigas e ficou fora da conta principal.</li>
       <li><strong>Receita:</strong> Pix de clientes (descrição “PIX RECEBIDO”, excluindo Cielo, Theo, Aline, Francielen e empresas não-clientes como Zippi, Bernardo Soluções, Reforma Total, C&A Vidros, Ferizolla, New Four, NSX e Ankh Tattoo) + Cielo.
         O Cielo já entra líquido de taxa; o extrato não mostra a taxa bruta do cartão.</li>
-      <li><strong>Ticket:</strong> pareamento de sinal de R$ 50 com o próximo pagamento do mesmo CPF/CNPJ em até 90 dias. Resultado: <?= e(number_format($t['matched_count'], 0, ',', '.')) ?> sessões, ticket médio <?= e(pbe_money($t['matched_avg'], 2)) ?>.
+      <li><strong>Ticket:</strong> pareamento de sinal de R$ 50 com o próximo pagamento do mesmo CPF/CNPJ em até 90 dias; o ticket é o pagamento + R$ 50 (o sinal é abatido no pagamento, mas faz parte do valor total). Resultado: <?= e(number_format($t['matched_count'], 0, ',', '.')) ?> sessões, ticket médio <?= e(pbe_money($t['matched_avg'], 2)) ?>.
         Cross-check: receita total de 2026 ÷ <?= e(number_format($t['deposit_count'], 0, ',', '.')) ?> sinais = <?= e(pbe_money($t['revenue_per_deposit'], 2)) ?>; tabela oficial = R$ 799.</li>
       <li><strong>Limitação importante:</strong> <?= e(number_format($t['unmatched_deposits'], 0, ',', '.')) ?> sinais ficaram sem pagamento casado e <?= e(number_format($t['unmatched_payment_count'], 0, ',', '.')) ?> Pix ficaram sem sinal (<?= e(pbe_money($t['unmatched_payment_total'], 0)) ?>). Parte é sessão futura, pagamento no cartão/dinheiro, pomada ou pagamento parcial. Isso mexe no ticket, mas não muda a ordem de grandeza.</li>
-      <li><strong>Materiais:</strong> lojas claras (Sensen, Electric Ink, DragoArt, AcoNasAgulhas, Tribo do Sol) = <?= e(pbe_money($mat['store_total'], 2)) ?>. Pix a pessoas físicas marcados como “Materiais” no Plan (Uedrison, Camilo, Edson, Edmara) = <?= e(pbe_money($mat['pf_total'], 2)) ?>. <strong>Confirmar se esses Pix são insumo ou repasse a tatuador.</strong></li>
-      <li><strong>Cartões de crédito:</strong> não há compras de Cartão Daniel/Cartão Fran importadas no Plan. Material comprado no crédito pode estar faltando.</li>
+      <li><strong>Materiais:</strong> lojas claras (Sensen, Electric Ink, DragoArt, AcoNasAgulhas, Tribo do Sol) = <?= e(pbe_money($mat['store_total'], 2)) ?>. Pix a pessoas físicas (Uedrison, Camilo, Edson, Edmara) = <?= e(pbe_money($mat['pf_total'], 2)) ?>. <strong>Confirmado pelo Daniel: tudo isso é material mesmo.</strong></li>
+      <li><strong>Cartões de crédito:</strong> são dívidas pessoais, não do estúdio, e ficam fora do custo. O que é do estúdio foi pago via Pix/débito direto do Santander e já está no extrato.</li>
       <li><strong>Deise:</strong> R$ <?= e(number_format($art['team_total'], 2, ',', '.')) ?> em jan–abr/2026. Deixei fora de “artistas” (não aparece como tatuadora nos agendamentos) e sinalizei como equipe/atendimento. Em jun–nov o valor é zero.</li>
-      <li><strong>Fixos:</strong> aluguel R$ 1.100 (Pix Joaquim variou de R$ 1.000 a R$ 1.200), água, luz do estúdio, internet, marketing real (média <?= e(pbe_money($fx['ads_recent_avg'], 2)) ?>/mês em jun–nov) e CNPJ R$ 600 (lançado em out/nov; confirmar se é mensal). Vivo, condomínio e luz do apartamento ficaram fora — total <?= e(pbe_money($fx['optional_total'], 2)) ?>/mês.</li>
+      <li><strong>Fixos:</strong> aluguel R$ 1.100 (Pix Joaquim variou de R$ 1.000 a R$ 1.200), água, luz do estúdio, internet, marketing real (média <?= e(pbe_money($fx['ads_recent_avg'], 2)) ?>/mês em jun–nov) e CNPJ/contador R$ 200/mês (valor novo; os R$ 600 de out/nov foram pontuais). Vivo, condomínio e luz do apartamento ficaram fora — total <?= e(pbe_money($fx['optional_total'], 2)) ?>/mês.</li>
       <li><strong>É o caixa do extrato, não o DRE contábil:</strong> não há provisão de imposto variável, depreciação de equipamento, 13º/férias, taxa de cartão detalhada nem reserva de manutenção. O break-even serve para decisão de caixa, não para fechar contabilidade.</li>
     </ul>
   </div>
